@@ -6,6 +6,7 @@ import {
   type Recipient,
   type SenderAccount,
 } from "./db";
+import { appendExcelLog } from "./excel-log";
 import { sendWithAccount } from "./mailer";
 import { renderTemplate, splitEmails } from "./template";
 
@@ -132,6 +133,17 @@ export async function processQueueTick(): Promise<void> {
           campaignId: campaign.id,
           recipientId: recipient.id,
         });
+        appendExcelLog({
+          campaignId: campaign.id,
+          campaignName: campaign.name,
+          senderAccount: "—",
+          to: recipient.to_email,
+          cc: mergeEmailLists(campaign.default_cc, recipient.cc_emails),
+          bcc: mergeEmailLists(campaign.default_bcc, recipient.bcc_emails),
+          subject: campaign.subject_template,
+          status: "Suppressed",
+          error: "In suppression list",
+        });
         continue;
       }
 
@@ -186,9 +198,22 @@ export async function processQueueTick(): Promise<void> {
 
         const via = account ? account.email : "simulated-sender@local";
         const ccNote = mergedCc ? ` (CC: ${mergedCc})` : "";
+        const excelRes = appendExcelLog({
+          campaignId: campaign.id,
+          campaignName: campaign.name,
+          senderAccount: via,
+          to: recipient.to_email,
+          cc: mergedCc,
+          bcc: mergedBcc,
+          subject: renderedSubject,
+          status: "Dry Run",
+          messageId: `dry-run-${recipient.id}`,
+        });
         addLog(
           "dry_run",
-          `[DRY RUN] Would send "${renderedSubject}" to ${recipient.to_email}${ccNote} via ${via}. Next in ${delaySec}s.`,
+          `[DRY RUN] Would send "${renderedSubject}" to ${recipient.to_email}${ccNote} via ${via}. Next in ${delaySec}s.${
+            excelRes.ok ? "" : ` (Excel log locked: ${excelRes.error})`
+          }`,
           { campaignId: campaign.id, recipientId: recipient.id, accountId: account?.id ?? null }
         );
         continue;
@@ -223,9 +248,22 @@ export async function processQueueTick(): Promise<void> {
         ).run(nextSendIso, campaign.id);
 
         const ccNote = mergedCc ? ` (CC: ${mergedCc})` : "";
+        const excelRes = appendExcelLog({
+          campaignId: campaign.id,
+          campaignName: campaign.name,
+          senderAccount: account!.email,
+          to: recipient.to_email,
+          cc: mergedCc,
+          bcc: mergedBcc,
+          subject: renderedSubject,
+          status: "Sent",
+          messageId: result.messageId,
+        });
         addLog(
           "success",
-          `Sent "${renderedSubject}" to ${recipient.to_email}${ccNote} via ${account!.email}. Next in ${delaySec}s.`,
+          `Sent "${renderedSubject}" to ${recipient.to_email}${ccNote} via ${account!.email}. Next in ${delaySec}s.${
+            excelRes.ok ? "" : ` (Excel log locked: ${excelRes.error})`
+          }`,
           { campaignId: campaign.id, recipientId: recipient.id, accountId: account!.id }
         );
       } catch (err) {
@@ -240,9 +278,22 @@ export async function processQueueTick(): Promise<void> {
           `UPDATE campaigns SET next_send_at = ?, updated_at = datetime('now') WHERE id = ?`
         ).run(retryIso, campaign.id);
 
+        const excelRes = appendExcelLog({
+          campaignId: campaign.id,
+          campaignName: campaign.name,
+          senderAccount: account!.email,
+          to: recipient.to_email,
+          cc: mergedCc,
+          bcc: mergedBcc,
+          subject: renderedSubject,
+          status: "Rejected / Failed",
+          error: msg,
+        });
         addLog(
           "error",
-          `Failed sending to ${recipient.to_email} via ${account!.email}: ${msg}`,
+          `Failed sending to ${recipient.to_email} via ${account!.email}: ${msg}${
+            excelRes.ok ? "" : ` (Excel log locked: ${excelRes.error})`
+          }`,
           { campaignId: campaign.id, recipientId: recipient.id, accountId: account!.id }
         );
       }

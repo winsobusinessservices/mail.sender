@@ -8,3 +8,33 @@ export async function GET() {
     .all() as unknown as SendLog[];
   return NextResponse.json({ logs });
 }
+
+export async function DELETE(req: Request) {
+  const db = getDb();
+  const url = new URL(req.url);
+  const idParam = url.searchParams.get("id");
+  const campaignIdParam = url.searchParams.get("campaignId");
+
+  if (idParam) {
+    const id = Number(idParam);
+    if (!Number.isFinite(id)) {
+      return NextResponse.json({ error: "Invalid log id" }, { status: 400 });
+    }
+    const res = db.prepare(`DELETE FROM send_logs WHERE id = ?`).run(id);
+    return NextResponse.json({ deleted: Number(res.changes) });
+  }
+
+  if (campaignIdParam) {
+    const campaignId = Number(campaignIdParam);
+    if (!Number.isFinite(campaignId)) {
+      return NextResponse.json({ error: "Invalid campaignId" }, { status: 400 });
+    }
+    const res = db
+      .prepare(`DELETE FROM send_logs WHERE campaign_id = ?`)
+      .run(campaignId);
+    return NextResponse.json({ deleted: Number(res.changes) });
+  }
+
+  const res = db.prepare(`DELETE FROM send_logs`).run();
+  return NextResponse.json({ deleted: Number(res.changes) });
+}

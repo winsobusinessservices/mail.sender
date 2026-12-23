@@ -886,6 +886,35 @@ export default function CampaignDetail({ campaignId, accounts, onBack, onChanged
       {/* Logs Tab */}
       {tab === "logs" && (
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-slate-500">
+              Auto-appended to{" "}
+              <code className="rounded bg-slate-100 px-1">data/campaign_send_log.xlsx</code> as emails are processed.
+            </span>
+            <div className="flex items-center gap-2">
+              <a
+                href={`/api/logs/export?campaignId=${campaignId}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export Excel (.xlsx)
+              </a>
+              {logs.length > 0 && (
+                <button
+                  onClick={async () => {
+                    if (!confirm("Clear all logs for this campaign?")) return;
+                    await fetch(`/api/logs?campaignId=${campaignId}`, { method: "DELETE" });
+                    await load(false);
+                    await onChanged();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Clear Campaign Logs
+                </button>
+              )}
+            </div>
+          </div>
           {logs.length === 0 ? (
             <p className="py-6 text-center text-sm text-slate-400">No activity yet.</p>
           ) : (
@@ -893,7 +922,7 @@ export default function CampaignDetail({ campaignId, accounts, onBack, onChanged
               {logs.map((l) => (
                 <div
                   key={l.id}
-                  className={`rounded px-3 py-1.5 ${
+                  className={`flex items-start justify-between gap-2 rounded px-3 py-1.5 ${
                     l.level === "error"
                       ? "bg-rose-50 text-rose-800"
                       : l.level === "success"
@@ -903,9 +932,22 @@ export default function CampaignDetail({ campaignId, accounts, onBack, onChanged
                           : "bg-slate-50 text-slate-700"
                   }`}
                 >
-                  <span className="mr-2 text-slate-400">{l.created_at}</span>
-                  <span className="mr-2 font-semibold uppercase">[{l.level}]</span>
-                  <span>{l.message}</span>
+                  <div className="min-w-0 flex-1 break-words">
+                    <span className="mr-2 text-slate-400">{l.created_at}</span>
+                    <span className="mr-2 font-semibold uppercase">[{l.level}]</span>
+                    <span>{l.message}</span>
+                  </div>
+                  <button
+                    onClick={async () => {
+                      await fetch(`/api/logs?id=${l.id}`, { method: "DELETE" });
+                      await load(false);
+                      await onChanged();
+                    }}
+                    className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-white/60 hover:text-rose-600"
+                    title="Delete log entry"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ))}
             </div>
